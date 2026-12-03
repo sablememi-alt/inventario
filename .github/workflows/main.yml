@@ -9,16 +9,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
+      # Instala Gradle directamente (no depende de gradlew ni de gradle-wrapper.jar)
       - uses: gradle/actions/setup-gradle@v4
-      - name: Compilar
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Buscar el proyecto
+        id: proyecto
         run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          F=$(find . -name settings.gradle.kts -not -path '*/build/*' | head -n 1)
+          if [ -z "$F" ]; then
+            echo "::error::No se encontró settings.gradle.kts. Revise que se subieron todos los archivos."
+            find . -maxdepth 3 -not -path './.git*' | sort
+            exit 1
+          fi
+          DIR=$(dirname "$F")
+          echo "Proyecto en: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar
+        working-directory: ${{ steps.proyecto.outputs.dir }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
           name: InventarioDBF-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: "**/app/build/outputs/apk/release/*.apk"
+          if-no-files-found: error
